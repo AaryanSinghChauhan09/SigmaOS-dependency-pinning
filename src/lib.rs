@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! SigmaOS-dependency-pinning: dependency pinning component model.
 //!
 //! Real implementation: pinnings, events, validation, deterministic storage.
