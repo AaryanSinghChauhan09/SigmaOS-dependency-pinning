@@ -1,20 +1,20 @@
-//! SigmaOS-dependency-pinning — CLI over the persistent pinning store.
+//! SigmaOS-dependency-pinning — apt pinning CLI.
 //!
 //! Commands:
-//!   pinning add <id> <name> [kind] [detail]
-//!   pinning list
-//!   event add <id> <subject> [detail] [timestamp]
-//!   event list
-//!   stats
+//!   pin list [--all]         — managed pins (or all system pins)
+//!   pin add <pkg> <pin> <prio>
+//!   pin rm <line-no>
+//!   pin policy <pkg>         — apt-cache policy for a package
+//!   pin check <pkg>          — which pins match + effective policy
 //!
-//! Store location: `--store PATH`, `$SIGMAOS_DEPENDENCY_PINNING_STORE`, else
-//! `$XDG_STATE_HOME/sigmaos/dependency-pinning.db`.
+//! Managed file: $SIGMAOS_PIN_CONF or /etc/apt/preferences.d/99-sigmaos-pin.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use dependency_pinning::{DependencyPinning, Event, Pinning};
+use dependency_pinning::{
+    default_pin_path, load_all_pins, load_managed, package_policy, write_pins, Pin,
+};
 
 fn fail(msg: impl std::fmt::Display) -> ExitCode {
     eprintln!("sigmaos-dependency-pinning: {msg}");
@@ -23,53 +23,35 @@ fn fail(msg: impl std::fmt::Display) -> ExitCode {
 
 fn usage() -> ! {
     eprintln!(
-        "usage: sigmaos-dependency-pinning [--store PATH] <command>\n\
+        "usage: sigmaos-dependency-pinning [--conf PATH] <command>\n\
          \n\
          commands:\n\
-         \x20 pinning add <id> <name> [kind] [detail]\n\
-         \x20 pinning list\n\
-         \x20 event add <id> <subject> [detail] [timestamp]\n\
-         \x20 event list\n\
-         \x20 stats"
+         \x20 list [--all]\n\
+         \x20 add <pkg> <pin-expr> <priority>\n\
+         \x20 rm <line-no>\n\
+         \x20 policy <pkg>\n\
+         \x20 check <pkg>"
     );
     std::process::exit(2);
 }
 
 fn store_path(args: &[String]) -> Result<(PathBuf, Vec<String>), ExitCode> {
-    let mut path = std::env::var("SIGMAOS_DEPENDENCY_PINNING_STORE")
+    let mut path = std::env::var("SIGMAOS_PIN_CONF")
         .map(PathBuf::from)
-        .ok()
-        .or_else(|| {
-            std::env::var("XDG_STATE_HOME")
-                .ok()
-                .map(|d| PathBuf::from(d).join("sigmaos/dependency-pinning.db"))
-        })
-        .or_else(|| {
-            std::env::var("HOME")
-                .ok()
-                .map(|h| PathBuf::from(h).join(".local/state/sigmaos/dependency-pinning.db"))
-        })
-        .unwrap_or_else(|| PathBuf::from("dependency-pinning.db"));
+        .unwrap_or_else(|_| default_pin_path());
     let mut rest = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
-        if a == "--store" {
+        if a == "--conf" {
             match it.next() {
                 Some(p) => path = PathBuf::from(p),
-                None => return Err(fail("--store requires a path")),
+                None => return Err(fail("--conf requires a path")),
             }
         } else {
             rest.push(a.clone());
         }
     }
     Ok((path, rest))
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
 }
 
 fn main() -> ExitCode {
@@ -79,86 +61,137 @@ fn main() -> ExitCode {
     }
     let (path, rest) = match store_path(&args) {
         Ok(v) => v,
-        Err(code) => return code,
+        Err(c) => return c,
     };
-    let mut store = match DependencyPinning::load_from(&path) {
-        Ok(s) => s,
-        Err(e) => return fail(format!("cannot load {}: {e}", path.display())),
+    let Some((cmd, rest)) = rest.split_first() else {
+        usage();
     };
-    let (cmd, rest) = match rest.split_first() {
-        Some((c, sub)) => (c.as_str(), sub),
-        None => usage(),
-    };
-
-    let mut dirty = false;
-    match cmd {
-        "pinning" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, name) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(n)) => (i.clone(), n.clone()),
-                    _ => usage(),
-                };
-                let kind = rest.get(3).cloned().unwrap_or_else(|| "default".into());
-                let detail = rest.get(4).cloned().unwrap_or_default();
-                match store.add_pinning(Pinning {
-                    id,
-                    name,
-                    kind,
-                    detail,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
+    match cmd.as_str() {
+        "list" => {
+            if rest.iter().any(|a| a == "--all" || a == "-a") {
+                match load_all_pins() {
+                    Ok(all) => {
+                        for (file, pin) in all {
+                            println!(
+                                "{:<50} {} -> {} (prio {})",
+                                file.display(),
+                                pin.package,
+                                pin.pin,
+                                pin.priority
+                            );
+                        }
+                        ExitCode::SUCCESS
+                    }
+                    Err(e) => fail(e),
+                }
+            } else {
+                match load_managed(&path) {
+                    Ok(pins) => {
+                        for (i, p) in pins.iter().enumerate() {
+                            println!(
+                                "{:>3}  {:<30} {:<35} prio {}",
+                                i + 1,
+                                p.package,
+                                p.pin,
+                                p.priority
+                            );
+                        }
+                        ExitCode::SUCCESS
+                    }
+                    Err(e) => fail(e),
                 }
             }
-            Some("list") => {
-                for it in store.pinnings() {
-                    println!("{}\t{}\t{}\t{}", it.id, it.name, it.kind, it.detail);
-                }
+        }
+        "add" => {
+            if rest.len() < 3 {
+                return fail("usage: add <pkg> <pin-expr> <priority>");
             }
-            _ => usage(),
-        },
-        "event" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, subject) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(s)) => (i.clone(), s.clone()),
-                    _ => usage(),
-                };
-                let detail = rest.get(3).cloned().unwrap_or_default();
-                let timestamp = match rest.get(4) {
-                    Some(t) => match t.parse::<u64>() {
-                        Ok(v) => v,
-                        Err(_) => return fail(format!("invalid timestamp: {t}")),
-                    },
-                    None => now(),
-                };
-                match store.add_event(Event {
-                    id,
-                    subject,
-                    detail,
-                    timestamp,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
+            let pkg = &rest[0];
+            // Pin expressions contain spaces ("release a=noble-security"),
+            // so join all middle args.
+            let pin_expr = rest[1..rest.len() - 1].join(" ");
+            let prio = rest.last().unwrap();
+            let Ok(priority) = prio.parse::<i32>() else {
+                return fail("priority must be an integer");
+            };
+            let pin = Pin {
+                package: pkg.clone(),
+                pin: pin_expr,
+                priority,
+            };
+            match load_managed(&path).and_then(|mut pins| {
+                pins.push(pin.clone());
+                write_pins(&path, &pins)
+            }) {
+                Ok(()) => {
+                    println!("{}", pin.to_stanza());
+                    ExitCode::SUCCESS
                 }
+                Err(e) => fail(e),
             }
-            Some("list") => {
-                for e in store.events() {
-                    println!("{}\t{}\t{}\t{}", e.id, e.subject, e.timestamp, e.detail);
+        }
+        "rm" => {
+            let Some(n) = rest.first().and_then(|s| s.parse::<usize>().ok()) else {
+                return fail("usage: rm <line-no>");
+            };
+            if n == 0 {
+                return fail("line numbers start at 1");
+            }
+            match load_managed(&path).and_then(|mut pins| {
+                if n > pins.len() {
+                    return Err(format!("no pin {n} ({} pins)", pins.len()));
                 }
+                pins.remove(n - 1);
+                write_pins(&path, &pins)
+            }) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => fail(e),
             }
-            _ => usage(),
-        },
-        "stats" => {
-            println!("pinnings: {}", store.pinning_count());
-            println!("events: {}", store.event_count());
+        }
+        "policy" => {
+            let Some(pkg) = rest.first() else {
+                return fail("usage: policy <pkg>");
+            };
+            match package_policy(pkg) {
+                Ok(p) => {
+                    if let Some(i) = &p.installed {
+                        println!("Installed: {i}");
+                    }
+                    if let Some(c) = &p.candidate {
+                        println!("Candidate: {c}");
+                    }
+                    for v in &p.versions {
+                        println!("  {:>6}  {}", v.priority, v.version);
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(e),
+            }
+        }
+        "check" => {
+            let Some(pkg) = rest.first() else {
+                return fail("usage: check <pkg>");
+            };
+            let all = load_all_pins().unwrap_or_default();
+            let matching: Vec<&Pin> = all
+                .iter()
+                .filter(|(_, p)| p.matches(pkg))
+                .map(|(_, p)| p)
+                .collect();
+            println!("# pins matching {pkg}: {}", matching.len());
+            for p in &matching {
+                println!("  {} -> {} (prio {})", p.package, p.pin, p.priority);
+            }
+            match package_policy(pkg) {
+                Ok(pol) => {
+                    if let Some(c) = &pol.candidate {
+                        println!("candidate: {c}");
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(e),
+            }
         }
         _ => usage(),
     }
-
-    if dirty {
-        if let Err(e) = store.save_to(&path) {
-            return fail(format!("cannot save {}: {e}", path.display()));
-        }
-    }
-    ExitCode::SUCCESS
 }
