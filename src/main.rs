@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! SigmaOS-dependency-pinning — apt pinning CLI.
 //!
 //! Commands:
