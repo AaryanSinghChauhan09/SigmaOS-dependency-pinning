@@ -22,18 +22,23 @@ fn fail(msg: impl std::fmt::Display) -> ExitCode {
     ExitCode::FAILURE
 }
 
-fn usage() -> ! {
-    eprintln!(
-        "usage: sigmaos-dependency-pinning [--conf PATH] <command>\n\
+const USAGE: &str = "usage: sigmaos-dependency-pinning [--conf PATH] <command>\n\
          \n\
          commands:\n\
          \x20 list [--all]\n\
          \x20 add <pkg> <pin-expr> <priority>\n\
          \x20 rm <line-no>\n\
          \x20 policy <pkg>\n\
-         \x20 check <pkg>"
-    );
+         \x20 check <pkg>";
+
+fn usage() -> ! {
+    eprintln!("{USAGE}");
     std::process::exit(2);
+}
+
+fn help() -> ! {
+    println!("{USAGE}");
+    std::process::exit(0);
 }
 
 fn store_path(args: &[String]) -> Result<(PathBuf, Vec<String>), ExitCode> {
@@ -58,7 +63,7 @@ fn store_path(args: &[String]) -> Result<(PathBuf, Vec<String>), ExitCode> {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--help" || a == "-h") {
-        usage();
+        help();
     }
     let (path, rest) = match store_path(&args) {
         Ok(v) => v,
