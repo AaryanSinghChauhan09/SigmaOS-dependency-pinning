@@ -1,6 +1,6 @@
 ---
 name: sigmaos-dependency-pinning-maintenance
-description: Maintain SigmaOS-dependency-pinning (system): Dependency Pinning
+description: "Maintain SigmaOS-dependency-pinning (system): Dependency Pinning"
 ---
 
 # SigmaOS-dependency-pinning Maintenance & Parity Skill
