@@ -4,7 +4,7 @@ Dependency Pinning
 
 ## Overview
 
-`SigmaOS-dependency-pinning` is a SigmaOS component repository. It follows the fleet-wide
+`SigmaOS-dependency-pinning` — Dependency Pinning. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 
