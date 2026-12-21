@@ -7,7 +7,7 @@ description = "Dependency Pinning"
 upstream = []
 
 [contract]
-provides = ["component"]
+provides = ["sigmaos-dependency-pinning"]
 depends_on = []
 
 [maturity]
