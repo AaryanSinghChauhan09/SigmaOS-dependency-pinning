@@ -1,6 +1,6 @@
 # SigmaOS-dependency-pinning Component Wiki
 
-Dependency Pinning
+Apt preferences(5) pinning.
 
 ## Component contract
 

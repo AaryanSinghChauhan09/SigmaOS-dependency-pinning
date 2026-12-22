@@ -1,10 +1,10 @@
 # SigmaOS-dependency-pinning
 
-Dependency Pinning
+Apt preferences(5) pinning.
 
 ## Overview
 
-`SigmaOS-dependency-pinning` — Dependency Pinning. It follows the fleet-wide
+`SigmaOS-dependency-pinning` — Apt preferences(5) pinning.. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 

@@ -3,7 +3,7 @@ name = "SigmaOS-dependency-pinning"
 tier = 2
 stability = "beta"
 language = "rust"
-description = "Dependency Pinning"
+description = "Apt preferences(5) pinning."
 upstream = []
 
 [contract]

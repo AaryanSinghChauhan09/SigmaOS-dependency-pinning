@@ -1,6 +1,6 @@
 # SigmaOS-dependency-pinning
 
-- **Description:** Dependency Pinning
+- **Description:** Apt preferences(5) pinning.
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 2 source file(s), ~556 non-empty LOC
 - **Tests:** `tests/` present

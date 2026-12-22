@@ -4,7 +4,7 @@
 
 ## 1. Current Working Status
 
-- **Description:** Dependency Pinning
+- **Description:** Apt preferences(5) pinning.
 - **Working State:** **Implemented & Tested**
 - **Component Metadata:** Name `SigmaOS-dependency-pinning` · Version `0.1.0` · Kind `package_infra` · Category `Package Infrastructure`
 - **Declared Maturity:** `Implemented` | **Active Registry (`COMPONENTS-ACTIVE.toml`):** No
