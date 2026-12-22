@@ -4,7 +4,7 @@ Dependency Pinning
 
 ## Component contract
 
-- **Provides:** component
+- **Provides:** `sigmaos-dependency-pinning`
 - **Maturity:** Implemented
 - **Language:** rust
 
